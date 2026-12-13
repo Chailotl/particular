@@ -1,5 +1,7 @@
 package com.chailotl.particular.particles;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
 
 import com.chailotl.particular.Main;
@@ -15,7 +17,8 @@ public class CaveDustParticle extends BaseAshSmokeParticle
 	{
 		super(world, x, y, z, 0, 0, 0, velocityX, velocityY, velocityZ, scaleMultiplier, spriteProvider, 0, Main.CONFIG.caveDustSettings.baseMaxAge(), 0, true);
 
-		java.awt.Color color = Main.CONFIG.caveDustSettings.color();
+		// Tint the dust by the biome it spawns in, such as yellow in sulfur caves.
+		java.awt.Color color = Main.CONFIG.caveDustSettings.colorFor(world.getBiome(BlockPos.containing(x, y, z)).unwrapKey().map(ResourceKey::identifier).orElse(null));
 		rCol = color.getRed() / 255f;
 		gCol = color.getGreen() / 255f;
 		bCol = color.getBlue() / 255f;

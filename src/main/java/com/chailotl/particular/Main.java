@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
@@ -46,6 +47,7 @@ public class Main implements ClientModInitializer
 	public static Identifier currentDimension;
 	public static ConcurrentHashMap<BlockPos, Integer> cascades = new ConcurrentHashMap<>();
 	private static float fireflyFrequency = 1f;
+	private static long fireflyRollDay = Long.MIN_VALUE;
 
 	private static Map<Block, LeafData> leavesData = new HashMap<>();
 
@@ -66,6 +68,10 @@ public class Main implements ClientModInitializer
 		leavesData.put(Blocks.MANGROVE_LEAVES, new LeafData(Particles.MANGROVE_LEAF));
 		leavesData.put(Blocks.CHERRY_LEAVES, new LeafData(null));
 		leavesData.put(Blocks.PALE_OAK_LEAVES, new LeafData(null));
+		// Poplars already drop vanilla's colored leaves; without an entry they would fall back to oak.
+		leavesData.put(Blocks.RED_POPLAR_LEAVES, new LeafData(null));
+		leavesData.put(Blocks.ORANGE_POPLAR_LEAVES, new LeafData(null));
+		leavesData.put(Blocks.YELLOW_POPLAR_LEAVES, new LeafData(null));
 
 		// Register
 		Particles.register();
@@ -116,14 +122,19 @@ public class Main implements ClientModInitializer
 
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			cascades.clear();
+			fireflyRollDay = Long.MIN_VALUE;
+			fireflyFrequency = 1f;
 		});
 
 		ClientTickEvents.START_LEVEL_TICK.register(world -> {
 			RandomSource random = world.getRandom();
 
-			// Set firefly frequency
-			if (timeOfDay(world) == CONFIG.fireflySettings.startTime())
+			// Roll the firefly frequency once per night. Tracking the day, rather than waiting for the exact
+			// start tick, still rolls after a skipped tick, a time command or joining mid-night.
+			long day = Math.floorDiv(world.getDefaultClockTime(), 24000L);
+			if (timeOfDay(world) >= CONFIG.fireflySettings.startTime() && day != fireflyRollDay)
 			{
+				fireflyRollDay = day;
 				fireflyFrequency = CONFIG.fireflySettings.dailyRandom().get(random.nextInt(CONFIG.fireflySettings.dailyRandom().size()));
 
 				//LOGGER.info(fireflyFrequency + "");
@@ -192,7 +203,18 @@ public class Main implements ClientModInitializer
 
 		public LeafData(ParticleOptions particle)
 		{
-			this(particle, (world, pos) -> new Color(world instanceof BlockAndTintGetter tint ? BiomeColors.getAverageFoliageColor(tint, pos) : FoliageColor.FOLIAGE_DEFAULT));
+			this(particle, LeafData::blockTint);
+		}
+
+		// Use the same tint the leaf block renders with, so modded and vanilla tint sources both match.
+		private static Color blockTint(Level world, BlockPos pos)
+		{
+			if (world instanceof ClientLevel client)
+			{
+				int tint = client.getClientLeafTintColor(pos);
+				if (tint != -1) { return new Color(tint & 0xFFFFFF); }
+			}
+			return new Color(world instanceof BlockAndTintGetter tint ? BiomeColors.getAverageFoliageColor(tint, pos) : FoliageColor.FOLIAGE_DEFAULT);
 		}
 
 		public ParticleOptions getParticle()

@@ -25,6 +25,7 @@
     "InjectEnderChestBlock",
     "InjectEnderChestBlockEntity",
     "InjectEntity",
+    "InjectFallingParticlesLeavesBlock",
     "InjectFlowableFluid",
     "InjectLeavesBlock",
     "InjectWaterBubbleParticle",

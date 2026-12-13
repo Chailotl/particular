@@ -20,8 +20,11 @@ import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -137,6 +140,16 @@ public class ParticularConfig
 			Identifier.parse("minecraft:dripstone_caves"),
 			Identifier.parse("minecraft:deep_dark")
 		));
+		// Dust color per biome. Biomes not listed use the color above.
+		public Map<Identifier, Color> biomeColors = defaultBiomeColors();
+
+		private static Map<Identifier, Color> defaultBiomeColors()
+		{
+			Map<Identifier, Color> map = new LinkedHashMap<>();
+			map.put(Identifier.parse("minecraft:sulfur_caves"), new Color(0xD8CF8A));
+			map.put(Identifier.parse("minecraft:ice_caves"), new Color(0xD4E4F0));
+			return map;
+		}
 
 		public int spawnChance() { return spawnChance; }
 		public int baseMaxAge() { return baseMaxAge; }
@@ -145,6 +158,7 @@ public class ParticularConfig
 		public float maxAcceleration() { return maxAcceleration; }
 		public int accelChangeChance() { return accelChangeChance; }
 		public List<Identifier> excludeBiomes() { return excludeBiomes; }
+		public Color colorFor(Identifier biome) { return biome == null ? color : biomeColors.getOrDefault(biome, color); }
 
 		void validate()
 		{
@@ -155,6 +169,9 @@ public class ParticularConfig
 			if (color == null) { color = new Color(0x808080); }
 			if (excludeBiomes == null) { excludeBiomes = new ArrayList<>(); }
 			excludeBiomes.removeIf(Objects::isNull);
+			if (biomeColors == null) { biomeColors = defaultBiomeColors(); }
+			biomeColors = new LinkedHashMap<>(biomeColors);
+			biomeColors.entrySet().removeIf(e -> e.getKey() == null || e.getValue() == null);
 		}
 	}
 
@@ -204,6 +221,8 @@ public class ParticularConfig
 		catch (IOException | RuntimeException e)
 		{
 			Main.LOGGER.error("Could not read the Particular config, using defaults", e);
+			backUp(Files.exists(FILE) ? FILE : OWO_FILE);
+			config = null;
 		}
 
 		if (config == null)
@@ -215,6 +234,21 @@ public class ParticularConfig
 		config.validate();
 		if (save) { config.save(); }
 		return config;
+	}
+
+	// Keep a broken config next to the new one, so saving the defaults does not destroy the user's edits.
+	private static void backUp(Path file)
+	{
+		Path backup = file.resolveSibling(file.getFileName() + ".broken");
+		try
+		{
+			Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+			Main.LOGGER.warn("Saved the unreadable config as {}", backup.getFileName());
+		}
+		catch (IOException e)
+		{
+			Main.LOGGER.error("Could not back up {}", file.getFileName(), e);
+		}
 	}
 
 	static ParticularConfig read(String text)

@@ -10,6 +10,7 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FlowerBedBlock;
 import net.minecraft.world.level.block.FlowerBlock;
 import net.minecraft.world.level.block.TallFlowerBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -40,7 +41,7 @@ public class InjectBlock
 			double val = random.nextDouble();
 			if ((block == Blocks.GRASS_BLOCK && val < Main.CONFIG.fireflySettings.grass()) ||
 				(block == Blocks.TALL_GRASS && val < Main.CONFIG.fireflySettings.tallGrass()) ||
-				(block instanceof FlowerBlock && val < Main.CONFIG.fireflySettings.flowers()) ||
+				((block instanceof FlowerBlock || block instanceof FlowerBedBlock) && val < Main.CONFIG.fireflySettings.flowers()) ||
 				(block instanceof TallFlowerBlock && val < Main.CONFIG.fireflySettings.tallFlowers()))
 			{
 				Main.spawnFirefly(world, pos, random);
