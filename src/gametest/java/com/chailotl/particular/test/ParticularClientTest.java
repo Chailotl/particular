@@ -38,6 +38,8 @@ public class ParticularClientTest implements FabricClientGameTest
 		context.runOnClient(mc -> {
 			Main.CONFIG.fallingLeavesSettings.spawnChance = 3;
 			Main.CONFIG.caveDustSettings.spawnChance = 2;
+			// The default nightly roll gives no fireflies half the time; always roll full frequency here.
+			Main.CONFIG.fireflySettings.dailyRandom = new java.util.ArrayList<>(java.util.List.of(1f));
 		});
 
 		try (TestSingleplayerContext sp = context.worldBuilder()

@@ -38,7 +38,12 @@ public class CaveDustParticle extends BaseAshSmokeParticle
 
 		int fadeDuration = Main.CONFIG.caveDustSettings.fadeDuration();
 
-		if (age <= fadeDuration)
+		// A fade of 0 ticks means no fade; dividing by it would give NaN alpha.
+		if (fadeDuration <= 0)
+		{
+			alpha = 1;
+		}
+		else if (age <= fadeDuration)
 		{
 			alpha = age / (float)fadeDuration;
 		}
