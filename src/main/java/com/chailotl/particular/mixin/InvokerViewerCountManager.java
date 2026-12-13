@@ -1,21 +1,21 @@
 package com.chailotl.particular.mixin;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.ViewerCountManager;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-@Mixin(ViewerCountManager.class)
+@Mixin(ContainerOpenersCounter.class)
 public interface InvokerViewerCountManager {
     @Invoker
-    public abstract void invokeOnContainerOpen(World world, BlockPos pos, BlockState state);
+    public abstract void invokeOnOpen(Level world, BlockPos pos, BlockState state);
 
     @Invoker
-    public abstract void invokeOnContainerClose(World world, BlockPos pos, BlockState state);
+    public abstract void invokeOnClose(Level world, BlockPos pos, BlockState state);
 
     @Invoker
-    public abstract void invokeScheduleBlockTick(World world, BlockPos pos, BlockState state);
+    public abstract void invokeScheduleRecheck(Level world, BlockPos pos, BlockState state);
 
 }

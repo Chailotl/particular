@@ -2,9 +2,8 @@ package com.chailotl.particular.compat;
 
 import com.chailotl.particular.Main;
 import com.chailotl.particular.Particles;
-import net.minecraft.util.Identifier;
-
 import java.awt.*;
+import net.minecraft.resources.Identifier;
 
 public class Traverse
 {
@@ -12,7 +11,7 @@ public class Traverse
 
 	private static Identifier id(String path)
 	{
-		return Identifier.of(MOD_ID, path);
+		return Identifier.fromNamespaceAndPath(MOD_ID, path);
 	}
 
 	public static void addLeaves()

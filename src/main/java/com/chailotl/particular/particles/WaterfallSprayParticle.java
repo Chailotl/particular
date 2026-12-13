@@ -1,97 +1,98 @@
 package com.chailotl.particular.particles;
 
+import net.minecraft.util.RandomSource;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.color.world.BiomeColors;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleFactory;
-import net.minecraft.client.particle.RainSplashParticle;
-import net.minecraft.client.particle.SpriteProvider;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.particle.SimpleParticleType;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.client.particle.WaterDropParticle;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.world.level.material.FluidState;
 import java.awt.*;
 
-public class WaterfallSprayParticle extends RainSplashParticle
+public class WaterfallSprayParticle extends WaterDropParticle
 {
-	protected WaterfallSprayParticle(ClientWorld clientWorld, double d, double e, double f, double g, double h, double i)
+	protected WaterfallSprayParticle(ClientLevel clientWorld, double d, double e, double f, double g, double h, double i, TextureAtlasSprite sprite)
 	{
-		super(clientWorld, d, e, f);
+		super(clientWorld, d, e, f, sprite);
 
-		velocityX += g;
-		velocityY *= 0.75f;
-		velocityZ += i;
+		xd += g;
+		yd *= 0.75f;
+		zd += i;
 
-		Color color = new Color(BiomeColors.getWaterColor(clientWorld, BlockPos.ofFloored(x, y, z)));
-		red = color.getRed() / 255f;
-		green = color.getGreen() / 255f;
-		blue = color.getBlue() / 255f;
+		Color color = new Color(BiomeColors.getAverageWaterColor(clientWorld, BlockPos.containing(x, y, z)));
+		rCol = color.getRed() / 255f;
+		gCol = color.getGreen() / 255f;
+		bCol = color.getBlue() / 255f;
 	}
 
 	@Override
 	public void tick()
 	{
-		prevPosX = x;
-		prevPosY = y;
-		prevPosZ = z;
+		xo = x;
+		yo = y;
+		zo = z;
 
-		if (maxAge-- <= 0)
+		if (lifetime-- <= 0)
 		{
-			markDead();
+			remove();
 		}
 		else
 		{
-			velocityY -= gravityStrength;
-			move(velocityX, velocityY, velocityZ);
-			velocityX *= 0.9800000190734863;
-			velocityY *= 0.9800000190734863;
-			velocityZ *= 0.9800000190734863;
+			yd -= gravity;
+			move(xd, yd, zd);
+			xd *= 0.9800000190734863;
+			yd *= 0.9800000190734863;
+			zd *= 0.9800000190734863;
 
 			if (onGround)
 			{
 				if (Math.random() < 0.5)
 				{
-					markDead();
+					remove();
 				}
 
-				velocityX *= 0.699999988079071;
-				velocityZ *= 0.699999988079071;
+				xd *= 0.699999988079071;
+				zd *= 0.699999988079071;
 			}
 
-			BlockPos blockPos = BlockPos.ofFloored(x, y, z);
-			double d = world.getBlockState(blockPos).getCollisionShape(world, blockPos).getEndingCoord(Direction.Axis.Y, x - (double)blockPos.getX(), z - (double)blockPos.getZ());
+			BlockPos blockPos = BlockPos.containing(x, y, z);
+			double d = level.getBlockState(blockPos).getCollisionShape(level, blockPos).max(Direction.Axis.Y, x - (double)blockPos.getX(), z - (double)blockPos.getZ());
 
-			FluidState fluidState = world.getFluidState(blockPos);
-			if (fluidState.isStill())
+			FluidState fluidState = level.getFluidState(blockPos);
+			if (fluidState.isSource())
 			{
-				d = Math.max(d, fluidState.getHeight(world, blockPos));
+				d = Math.max(d, fluidState.getHeight(level, blockPos));
 			}
 
 			if (d > 0.0 && y < (double)blockPos.getY() + d)
 			{
-				markDead();
+				remove();
 			}
 		}
 	}
 
 	@Environment(EnvType.CLIENT)
-	public static class Factory implements ParticleFactory<SimpleParticleType>
+	public static class Factory implements ParticleProvider<SimpleParticleType>
 	{
-		private final SpriteProvider spriteProvider;
+		private final SpriteSet spriteProvider;
 
-		public Factory(SpriteProvider spriteProvider)
+		public Factory(SpriteSet spriteProvider)
 		{
 			this.spriteProvider = spriteProvider;
 		}
 
-		public Particle createParticle(SimpleParticleType SimpleParticleType, ClientWorld clientWorld, double d, double e, double f, double g, double h, double i)
+		public Particle createParticle(SimpleParticleType SimpleParticleType, ClientLevel clientWorld, double d, double e, double f, double g, double h, double i, RandomSource random)
 		{
-			WaterfallSprayParticle waterfallSprayParticle = new WaterfallSprayParticle(clientWorld, d, e, f, g, h, i);
-			waterfallSprayParticle.setSprite(this.spriteProvider);
-			return waterfallSprayParticle;
+			return new WaterfallSprayParticle(clientWorld, d, e, f, g, h, i, spriteProvider.get(random));
 		}
 	}
 }

@@ -1,24 +1,29 @@
 package com.chailotl.particular.particles.leaves;
 
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+import com.chailotl.particular.render.ParticleQuads;
+import net.minecraft.util.ARGB;
+import net.minecraft.client.particle.SingleQuadParticle;
+
 import com.chailotl.particular.Main;
 import com.chailotl.particular.Particles;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.particle.SimpleParticleType;
-import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-public class LeafParticle extends SpriteBillboardParticle
+public class LeafParticle extends SingleQuadParticle
 {
 	protected static final int fadeInDuration = 10;
 	protected static final int rampUpDuration = 20;
@@ -30,28 +35,28 @@ public class LeafParticle extends SpriteBillboardParticle
 	protected final int flippedDirection;
 	protected boolean expiring = false;
 
-	protected LeafParticle(ClientWorld world, double x, double y, double z, double r, double g, double b, SpriteProvider provider)
+	protected LeafParticle(ClientLevel world, double x, double y, double z, double r, double g, double b, SpriteSet provider)
 	{
-		super(world, x, y, z, r, g, b);
-		setSprite(provider);
+		super(world, x, y, z, r, g, b, provider.first());
+		setSprite(provider.get(random));
 
-		collidesWithWorld = true;
-		gravityStrength = 0;
-		maxAge = 200;
+		hasPhysics = true;
+		gravity = 0;
+		lifetime = 200;
 
-		velocityX = 0;
-		velocityY = 0;
-		velocityZ = 0;
+		xd = 0;
+		yd = 0;
+		zd = 0;
 
 		alpha = 0;
-		red = (float) r;
-		green = (float) g;
-		blue = (float) b;
+		rCol = (float) r;
+		gCol = (float) g;
+		bCol = (float) b;
 		rotateFactor = 6f + ((float) Math.random() * 3f);
 		flippedSprite = random.nextBoolean();
 		flippedDirection = random.nextBoolean() ? 1 : -1;
 
-		scale = 7f / 32f;
+		quadSize = 7f / 32f;
 	}
 
 	protected float clamp(float value, float min, float max)
@@ -74,155 +79,126 @@ public class LeafParticle extends SpriteBillboardParticle
 
 		if (age <= fadeInDuration)
 		{
-			velocityY = 0;
+			yd = 0;
 		}
-		else if (!expiring && (onGround || velocityY == 0))
+		else if (!expiring && (onGround || yd == 0))
 		{
 			expiring = true;
-			age = maxAge - fadeOutDuration;
+			age = lifetime - fadeOutDuration;
 			y += 0.01d;
 			if (Main.CONFIG.fallingLeavesSettings.layFlatOnGround())
 			{
 				if (Main.CONFIG.fallingLeavesSettings.layFlatRightAngles())
 				{
-					angle = (float)(random.nextInt(4) / 2.0 * Math.PI);
+					roll = (float)(random.nextInt(4) / 2.0 * Math.PI);
 				}
 				else
 				{
-					angle = (float)(Math.random() * Math.PI * 2.0);
+					roll = (float)(Math.random() * Math.PI * 2.0);
 				}
 			}
 		}
 
-		prevAngle = angle;
+		oRoll = roll;
 
-		BlockPos pos = BlockPos.ofFloored(x, y, z);
-		FluidState fluidState = world.getFluidState(pos);
-		if (fluidState.isIn(FluidTags.WATER))
+		BlockPos pos = BlockPos.containing(x, y, z);
+		FluidState fluidState = level.getFluidState(pos);
+		if (fluidState.is(FluidTags.WATER))
 		{
-			if (gravityStrength > 0)
+			if (gravity > 0)
 			{
-				y = pos.getY() + fluidState.getHeight(world, pos);
+				y = pos.getY() + fluidState.getHeight(level, pos);
 				if (Main.CONFIG.fallingLeavesSettings.spawnRipples())
 				{
-					world.addParticle(Particles.WATER_RIPPLE, x, y, z, 0, 0, 0);
+					level.addParticle(Particles.WATER_RIPPLE, x, y, z, 0, 0, 0);
 				}
 			}
 
 			// Float on top of water
-			velocityY = 0;
-			gravityStrength = 0;
+			yd = 0;
+			gravity = 0;
 			// investigate this
 		}
 		else if (age >= fadeInDuration)
 		{
-			gravityStrength = gravityFactor;
+			gravity = gravityFactor;
 			if (!onGround)
 			{
-				angle = getAngle();
+				roll = getAngle();
 			}
 		}
 	}
 
 	@Override
-	public ParticleTextureSheet getType()
+	protected SingleQuadParticle.Layer getLayer()
 	{
-		return ParticleTextureSheet.PARTICLE_SHEET_TRANSLUCENT;
+		return SingleQuadParticle.Layer.TRANSLUCENT;
 	}
 
 	@Override
-	public void render(VertexConsumer vertexConsumer, Camera camera, float tickDelta)
+	public void extract(QuadParticleRenderState state, Camera camera, float tickDelta)
 	{
-		Vec3d vec3d = camera.getPos();
-		float f = (float)(MathHelper.lerp(tickDelta, prevPosX, x) - vec3d.getX());
-		float g = (float)(MathHelper.lerp(tickDelta, prevPosY, y) - vec3d.getY());
-		float h = (float)(MathHelper.lerp(tickDelta, prevPosZ, z) - vec3d.getZ());
+		Vec3 vec3d = camera.position();
+		float f = (float)(Mth.lerp(tickDelta, xo, x) - vec3d.x());
+		float g = (float)(Mth.lerp(tickDelta, yo, y) - vec3d.y());
+		float h = (float)(Mth.lerp(tickDelta, zo, z) - vec3d.z());
 
-		Vector3f[] vector3fs;
-		float j = getSize(tickDelta);
-
+		Quaternionf quaternionf;
 		if (!expiring || !Main.CONFIG.fallingLeavesSettings.layFlatOnGround())
 		{
-			vector3fs = new Vector3f[]{new Vector3f(1.0F, -1.0F, 0.0F), new Vector3f(1.0F, 1.0F, 0.0F), new Vector3f(-1.0F, 1.0F, 0.0F), new Vector3f(-1.0F, -1.0F, 0.0F)};
-
-			Quaternionf quaternionf;
-			if (angle == 0.0F)
+			// Faces the camera, swaying around the view axis.
+			quaternionf = new Quaternionf(camera.rotation());
+			if (roll != 0.0F)
 			{
-				quaternionf = camera.getRotation();
-			}
-			else
-			{
-				quaternionf = new Quaternionf(camera.getRotation());
-				quaternionf.rotateZ(MathHelper.lerp(tickDelta, prevAngle, angle));
-			}
-
-			for (int k = 0; k < 4; ++k)
-			{
-				Vector3f vector3f = vector3fs[k];
-				vector3f.rotate(quaternionf);
-				vector3f.mul(j);
-				vector3f.add(f, g, h);
+				quaternionf.rotateZ(Mth.lerp(tickDelta, oRoll, roll));
 			}
 		}
 		else
 		{
-			vector3fs = new Vector3f[]{new Vector3f(-1.0F, 0.0F, -1.0f), new Vector3f(-1.0F, 0.0F, 1.0F), new Vector3f(1.0F, 0.0F, 1.0F), new Vector3f(1.0F, 0.0F, -1.0F)};
-
-			for (int k = 0; k < 4; ++k)
-			{
-				Vector3f vector3f = vector3fs[k];
-				vector3f.rotateAxis(angle, 0, 1, 0);
-				vector3f.mul(j);
-				vector3f.add(f, g, h);
-			}
+			// Lies flat on the ground, turned by roll.
+			quaternionf = ParticleQuads.flat(roll);
 		}
 
-		float ageDelta = MathHelper.lerp(tickDelta, age, age + 1);
+		float ageDelta = Mth.lerp(tickDelta, (float) age, age + 1);
 		if (age <= fadeInDuration)
 		{
 			alpha = ageDelta / (float)fadeInDuration;
 		}
-		else if (age > maxAge - fadeOutDuration)
+		else if (age > lifetime - fadeOutDuration)
 		{
-			//++ageDelta;
-			alpha = (maxAge - ageDelta) / (float)fadeOutDuration;
+			alpha = (lifetime - ageDelta) / (float)fadeOutDuration;
 		}
 		else
 		{
 			alpha = 1;
 		}
 
-		float l = getMinU();
-		float m = getMaxU();
-		float n = getMinV();
-		float o = getMaxV();
-		int p = getBrightness(tickDelta);
+		float l = getU0();
+		float m = getU1();
 		if (flippedSprite)
 		{
 			float temp = l;
 			l = m;
 			m = temp;
 		}
-		
-		vertexConsumer.vertex(vector3fs[0].x(), vector3fs[0].y(), vector3fs[0].z()).texture(m, o).color(red, green, blue, alpha).light(p);
-		vertexConsumer.vertex(vector3fs[1].x(), vector3fs[1].y(), vector3fs[1].z()).texture(m, n).color(red, green, blue, alpha).light(p);
-		vertexConsumer.vertex(vector3fs[2].x(), vector3fs[2].y(), vector3fs[2].z()).texture(l, n).color(red, green, blue, alpha).light(p);
-		vertexConsumer.vertex(vector3fs[3].x(), vector3fs[3].y(), vector3fs[3].z()).texture(l, o).color(red, green, blue, alpha).light(p);
+
+		state.add(getLayer(), f, g, h, quaternionf.x, quaternionf.y, quaternionf.z, quaternionf.w, getQuadSize(tickDelta),
+			l, m, getV0(), getV1(), ARGB.colorFromFloat(Math.clamp(alpha, 0f, 1f), rCol, gCol, bCol), getLightCoords(tickDelta));
 	}
 
 	@Environment(EnvType.CLIENT)
-	public static class Factory implements ParticleFactory<SimpleParticleType>
+	public static class Factory implements ParticleProvider<SimpleParticleType>
 	{
-		private final SpriteProvider provider;
+		private final SpriteSet provider;
 
-		public Factory(SpriteProvider provider)
+		public Factory(SpriteSet provider)
 		{
 			this.provider = provider;
 		}
 
 		@Nullable
 		@Override
-		public Particle createParticle(SimpleParticleType parameters, ClientWorld world, double x, double y, double z, double velX, double velY, double velZ)
+		public Particle createParticle(SimpleParticleType parameters, ClientLevel world, double x, double y, double z, double velX, double velY, double velZ, RandomSource random)
 		{
 			return new LeafParticle(world, x, y, z, velX, velY, velZ, provider);
 		}

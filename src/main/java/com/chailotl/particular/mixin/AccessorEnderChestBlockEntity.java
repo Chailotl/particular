@@ -1,8 +1,8 @@
 package com.chailotl.particular.mixin;
 
-import net.minecraft.block.entity.ChestLidAnimator;
-import net.minecraft.block.entity.EnderChestBlockEntity;
-import net.minecraft.block.entity.ViewerCountManager;
+import net.minecraft.world.level.block.entity.ChestLidController;
+import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
+import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface AccessorEnderChestBlockEntity
 {
 	@Accessor
-	ViewerCountManager getStateManager();
+	ContainerOpenersCounter getOpenersCounter();
 	@Accessor
-	ChestLidAnimator getLidAnimator();
+	ChestLidController getChestLidController();
 }

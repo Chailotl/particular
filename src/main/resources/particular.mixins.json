@@ -10,7 +10,6 @@
   },
   "client": [
     "AccessorBillboardParticle",
-    "AccessorBiome",
     "AccessorBlockLeakParticle",
     "AccessorChestBlockEntity",
     "AccessorEnderChestBlockEntity",
@@ -32,6 +31,6 @@
     "InjectWaterFluid",
     "InjectWeatherRendering",
     "InvokerLivingEntity",
-    "InjectConfigWrapper"
+    "InjectQuadParticleGroup"
   ]
 }

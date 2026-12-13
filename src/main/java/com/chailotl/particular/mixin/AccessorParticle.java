@@ -8,5 +8,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface AccessorParticle
 {
 	@Accessor
-	void setStopped(boolean val);
+	void setStoppedByCollision(boolean val);
 }

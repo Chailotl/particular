@@ -1,17 +1,19 @@
 package com.chailotl.particular.particles.leaves;
 
+import net.minecraft.util.RandomSource;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleFactory;
-import net.minecraft.client.particle.SpriteProvider;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.particle.SimpleParticleType;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.core.particles.SimpleParticleType;
 import org.jetbrains.annotations.Nullable;
 
 public class ConiferLeafParticle extends LeafParticle
 {
-	protected ConiferLeafParticle(ClientWorld world, double x, double y, double z, double r, double g, double b, SpriteProvider provider)
+	protected ConiferLeafParticle(ClientLevel world, double x, double y, double z, double r, double g, double b, SpriteSet provider)
 	{
 		super(world, x, y, z, r, g, b, provider);
 
@@ -19,18 +21,18 @@ public class ConiferLeafParticle extends LeafParticle
 	}
 
 	@Environment(EnvType.CLIENT)
-	public static class Factory implements ParticleFactory<SimpleParticleType>
+	public static class Factory implements ParticleProvider<SimpleParticleType>
 	{
-		private final SpriteProvider provider;
+		private final SpriteSet provider;
 
-		public Factory(SpriteProvider provider)
+		public Factory(SpriteSet provider)
 		{
 			this.provider = provider;
 		}
 
 		@Nullable
 		@Override
-		public Particle createParticle(SimpleParticleType parameters, ClientWorld world, double x, double y, double z, double velX, double velY, double velZ)
+		public Particle createParticle(SimpleParticleType parameters, ClientLevel world, double x, double y, double z, double velX, double velY, double velZ, RandomSource random)
 		{
 			return new ConiferLeafParticle(world, x, y, z, velX, velY, velZ, provider);
 		}

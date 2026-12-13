@@ -1,27 +1,26 @@
 package com.chailotl.particular.particles;
 
+import net.minecraft.util.RandomSource;
+
 import com.chailotl.particular.Main;
-import io.wispforest.owo.ui.core.Color;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.particle.SimpleParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 
-import java.awt.*;
-
-public class CaveDustParticle extends AscendingParticle
+public class CaveDustParticle extends BaseAshSmokeParticle
 {
-	protected CaveDustParticle(ClientWorld world, double x, double y, double z, double velocityX, double velocityY, double velocityZ, float scaleMultiplier, SpriteProvider spriteProvider)
+	protected CaveDustParticle(ClientLevel world, double x, double y, double z, double velocityX, double velocityY, double velocityZ, float scaleMultiplier, SpriteSet spriteProvider)
 	{
 		super(world, x, y, z, 0, 0, 0, velocityX, velocityY, velocityZ, scaleMultiplier, spriteProvider, 0, Main.CONFIG.caveDustSettings.baseMaxAge(), 0, true);
 
-		Color color = Main.CONFIG.caveDustSettings.color();
-		red = color.red();
-		green = color.green();
-		blue = color.blue();
+		java.awt.Color color = Main.CONFIG.caveDustSettings.color();
+		rCol = color.getRed() / 255f;
+		gCol = color.getGreen() / 255f;
+		bCol = color.getBlue() / 255f;
 
-		gravityStrength = (random.nextFloat() - 0.5f) * Main.CONFIG.caveDustSettings.maxAcceleration();
+		gravity = (random.nextFloat() - 0.5f) * Main.CONFIG.caveDustSettings.maxAcceleration();
 	}
 
 	@Override
@@ -31,7 +30,7 @@ public class CaveDustParticle extends AscendingParticle
 
 		if (random.nextInt(Main.CONFIG.caveDustSettings.accelChangeChance()) == 0)
 		{
-			gravityStrength = (random.nextFloat() - 0.5f) * Main.CONFIG.caveDustSettings.maxAcceleration();
+			gravity = (random.nextFloat() - 0.5f) * Main.CONFIG.caveDustSettings.maxAcceleration();
 		}
 
 		int fadeDuration = Main.CONFIG.caveDustSettings.fadeDuration();
@@ -40,28 +39,29 @@ public class CaveDustParticle extends AscendingParticle
 		{
 			alpha = age / (float)fadeDuration;
 		}
-		else if (age > maxAge - fadeDuration)
+		else if (age > lifetime - fadeDuration)
 		{
-			alpha = (maxAge - age) / (float)fadeDuration;
+			alpha = (lifetime - age) / (float)fadeDuration;
 		}
 	}
 
-	public ParticleTextureSheet getType()
+	@Override
+	public Layer getLayer()
 	{
-		return ParticleTextureSheet.PARTICLE_SHEET_TRANSLUCENT;
+		return Layer.TRANSLUCENT;
 	}
 
 	@Environment(EnvType.CLIENT)
-	public static class Factory implements ParticleFactory<SimpleParticleType>
+	public static class Factory implements ParticleProvider<SimpleParticleType>
 	{
-		private final SpriteProvider provider;
+		private final SpriteSet provider;
 
-		public Factory(SpriteProvider provider)
+		public Factory(SpriteSet provider)
 		{
 			this.provider = provider;
 		}
 
-		public Particle createParticle(SimpleParticleType SimpleParticleType, ClientWorld clientWorld, double x, double y, double z, double velX, double velY, double velZ)
+		public Particle createParticle(SimpleParticleType SimpleParticleType, ClientLevel clientWorld, double x, double y, double z, double velX, double velY, double velZ, RandomSource random)
 		{
 			return new CaveDustParticle(clientWorld, x, y, z, 0, 0, 0, 1.0F, provider);
 		}

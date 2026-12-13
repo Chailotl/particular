@@ -9,13 +9,13 @@ import com.chailotl.particular.particles.splashes.WaterSplashEmitterParticle;
 import com.chailotl.particular.particles.splashes.WaterSplashFoamParticle;
 import com.chailotl.particular.particles.splashes.WaterSplashParticle;
 import com.chailotl.particular.particles.splashes.WaterSplashRingParticle;
-import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
 import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.client.particle.BubblePopParticle;
-import net.minecraft.particle.SimpleParticleType;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 public class Particles
 {
@@ -57,7 +57,7 @@ public class Particles
 	// Other particles
 	public static final SimpleParticleType WATER_RIPPLE = registerParticle("water_ripple", WaterRippleParticle.Factory::new);
 	public static final SimpleParticleType ENDER_BUBBLE = registerParticle("ender_bubble", EnderBubbleParticle.Factory::new);
-	public static final SimpleParticleType ENDER_BUBBLE_POP = registerParticle("ender_bubble_pop", BubblePopParticle.Factory::new);
+	public static final SimpleParticleType ENDER_BUBBLE_POP = registerParticle("ender_bubble_pop", BubblePopParticle.Provider::new);
 	public static final SimpleParticleType CAVE_DUST = registerParticle("cave_dust", CaveDustParticle.Factory::new);
 	public static final SimpleParticleType FIREFLY = registerParticle("firefly", FireflyParticle.Factory::new);
 	public static final SimpleParticleType WATERFALL_SPRAY = registerParticle("waterfall_spray", WaterfallSprayParticle.Factory::new);
@@ -71,24 +71,24 @@ public class Particles
 
 	public static void register()
 	{
-		Registry.register(Registries.PARTICLE_TYPE, Identifier.of(Main.MOD_ID, "cascade"), Particles.CASCADE);
-		Registry.register(Registries.PARTICLE_TYPE, Identifier.of(Main.MOD_ID, "water_splash_emitter"), Particles.WATER_SPLASH_EMITTER);
-		Registry.register(Registries.PARTICLE_TYPE, Identifier.of(Main.MOD_ID, "water_splash"), Particles.WATER_SPLASH);
-		Registry.register(Registries.PARTICLE_TYPE, Identifier.of(Main.MOD_ID, "water_splash_foam"), Particles.WATER_SPLASH_FOAM);
-		Registry.register(Registries.PARTICLE_TYPE, Identifier.of(Main.MOD_ID, "water_splash_ring"), Particles.WATER_SPLASH_RING);
+		Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.fromNamespaceAndPath(Main.MOD_ID, "cascade"), Particles.CASCADE);
+		Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.fromNamespaceAndPath(Main.MOD_ID, "water_splash_emitter"), Particles.WATER_SPLASH_EMITTER);
+		Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.fromNamespaceAndPath(Main.MOD_ID, "water_splash"), Particles.WATER_SPLASH);
+		Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.fromNamespaceAndPath(Main.MOD_ID, "water_splash_foam"), Particles.WATER_SPLASH_FOAM);
+		Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.fromNamespaceAndPath(Main.MOD_ID, "water_splash_ring"), Particles.WATER_SPLASH_RING);
 
-		ParticleFactoryRegistry.getInstance().register(Particles.CASCADE, CascadeParticle.Factory::new);
-		ParticleFactoryRegistry.getInstance().register(Particles.WATER_SPLASH_EMITTER, WaterSplashEmitterParticle.Factory::new);
-		ParticleFactoryRegistry.getInstance().register(Particles.WATER_SPLASH, WaterSplashParticle.Factory::new);
-		ParticleFactoryRegistry.getInstance().register(Particles.WATER_SPLASH_FOAM, WaterSplashFoamParticle.Factory::new);
-		ParticleFactoryRegistry.getInstance().register(Particles.WATER_SPLASH_RING, WaterSplashRingParticle.Factory::new);
+		ParticleProviderRegistry.getInstance().register(Particles.CASCADE, CascadeParticle.Factory::new);
+		ParticleProviderRegistry.getInstance().register(Particles.WATER_SPLASH_EMITTER, WaterSplashEmitterParticle.Factory::new);
+		ParticleProviderRegistry.getInstance().register(Particles.WATER_SPLASH, WaterSplashParticle.Factory::new);
+		ParticleProviderRegistry.getInstance().register(Particles.WATER_SPLASH_FOAM, WaterSplashFoamParticle.Factory::new);
+		ParticleProviderRegistry.getInstance().register(Particles.WATER_SPLASH_RING, WaterSplashRingParticle.Factory::new);
 	}
 
-	public static SimpleParticleType registerParticle(String name, ParticleFactoryRegistry.PendingParticleFactory<SimpleParticleType> constructor)
+	public static SimpleParticleType registerParticle(String name, ParticleProviderRegistry.PendingParticleProvider<SimpleParticleType> constructor)
 	{
 		SimpleParticleType particle = FabricParticleTypes.simple();
-		Registry.register(Registries.PARTICLE_TYPE, Identifier.of(Main.MOD_ID, name), particle);
-		ParticleFactoryRegistry.getInstance().register(particle, constructor);
+		Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.fromNamespaceAndPath(Main.MOD_ID, name), particle);
+		ParticleProviderRegistry.getInstance().register(particle, constructor);
 		return particle;
 	}
 }

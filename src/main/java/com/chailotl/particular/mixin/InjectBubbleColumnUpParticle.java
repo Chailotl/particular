@@ -1,23 +1,26 @@
 package com.chailotl.particular.mixin;
 
 import com.chailotl.particular.Main;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.BubbleColumnUpParticle;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.SpriteBillboardParticle;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.particle.ParticleTypes;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.tags.FluidTags;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(BubbleColumnUpParticle.class)
-public abstract class InjectBubbleColumnUpParticle extends SpriteBillboardParticle
+public abstract class InjectBubbleColumnUpParticle extends SingleQuadParticle
 {
-	protected InjectBubbleColumnUpParticle(ClientWorld clientWorld, double d, double e, double f)
+	protected InjectBubbleColumnUpParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite)
 	{
-		super(clientWorld, d, e, f);
+		super(level, x, y, z, sprite);
 	}
 
 	@Inject(
@@ -27,15 +30,15 @@ public abstract class InjectBubbleColumnUpParticle extends SpriteBillboardPartic
 	{
 		if (!Main.CONFIG.poppingBubbles()) { return; }
 
-		if (this.dead)
+		// Since 26.4 vanilla pops column bubbles that reach the surface (with its own pop chance and sound).
+		// Only pop the ones that run out of lifetime while still under water.
+		if (this.removed && level.getFluidState(BlockPos.containing(x, y, z)).is(FluidTags.WATER))
 		{
-			Particle bubble = MinecraftClient.getInstance().particleManager.addParticle(ParticleTypes.BUBBLE_POP, x, y, z, 0, 0, 0);
+			Particle bubble = Minecraft.getInstance().particleEngine.createParticle(ParticleTypes.BUBBLE_POP, x, y, z, 0, 0, 0);
 			if (bubble != null)
 			{
-				((AccessorBillboardParticle) bubble).setScale(this.scale * 2f);
+				((AccessorBillboardParticle) bubble).setQuadSize(this.quadSize * 2f);
 			}
-
-			//world.playSound(x, y, z, SoundEvents.BLOCK_BUBBLE_COLUMN_BUBBLE_POP, SoundCategory.AMBIENT, 1f, 1f, true);
 		}
 	}
 }
