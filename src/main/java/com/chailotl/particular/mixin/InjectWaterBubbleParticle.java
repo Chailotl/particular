@@ -1,23 +1,24 @@
 package com.chailotl.particular.mixin;
 
 import com.chailotl.particular.Main;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.BubbleParticle;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.SpriteBillboardParticle;
-import net.minecraft.client.particle.WaterBubbleParticle;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.particle.ParticleTypes;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.particles.ParticleTypes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(WaterBubbleParticle.class)
-public abstract class InjectWaterBubbleParticle extends SpriteBillboardParticle
+@Mixin(BubbleParticle.class)
+public abstract class InjectWaterBubbleParticle extends SingleQuadParticle
 {
-	protected InjectWaterBubbleParticle(ClientWorld clientWorld, double d, double e, double f)
+	protected InjectWaterBubbleParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite)
 	{
-		super(clientWorld, d, e, f);
+		super(level, x, y, z, sprite);
 	}
 
 	@Inject(
@@ -27,12 +28,12 @@ public abstract class InjectWaterBubbleParticle extends SpriteBillboardParticle
 	{
 		if (!Main.CONFIG.poppingBubbles()) { return; }
 
-		if (this.dead || maxAge == 0)
+		if (this.removed || lifetime == 0)
 		{
-			Particle bubble = MinecraftClient.getInstance().particleManager.addParticle(ParticleTypes.BUBBLE_POP, x, y, z, 0, 0, 0);
+			Particle bubble = Minecraft.getInstance().particleEngine.createParticle(ParticleTypes.BUBBLE_POP, x, y, z, 0, 0, 0);
 			if (bubble != null)
 			{
-				((AccessorBillboardParticle) bubble).setScale(this.scale * 2f);
+				((AccessorBillboardParticle) bubble).setQuadSize(this.quadSize * 2f);
 			}
 		}
 	}

@@ -1,19 +1,21 @@
 package com.chailotl.particular.mixin;
 
 import com.chailotl.particular.Main;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.entity.*;
-import net.minecraft.block.enums.ChestType;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.World;
-import net.minecraft.world.event.GameEvent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BubbleColumnUpParticleOptions;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
+import net.minecraft.world.level.block.entity.LidBlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ChestBlockEntity.class)
-public abstract class InjectChestBlockEntity extends LootableContainerBlockEntity implements LidOpenable
+public abstract class InjectChestBlockEntity extends RandomizableContainerBlockEntity implements LidBlockEntity
 {
 	@Unique
 	private int ticksUntilNextSwitch = 20;
@@ -46,15 +48,15 @@ public abstract class InjectChestBlockEntity extends LootableContainerBlockEntit
 	}
 
 	@Unique
-	private static boolean getSoulSand(World world, BlockPos pos, BlockState state)
+	private static boolean getSoulSand(Level world, BlockPos pos, BlockState state)
 	{
-		pos = pos.down();
+		pos = pos.below();
 
 		if (world.getBlockState(pos).getBlock() == Blocks.SOUL_SAND) { return true; }
 
-		if (state.get(Properties.CHEST_TYPE) == ChestType.RIGHT)
+		if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.RIGHT)
 		{
-			BlockPos pos2 = pos.add(state.get(Properties.HORIZONTAL_FACING).rotateCounterclockwise(Direction.Axis.Y).getVector());
+			BlockPos pos2 = pos.offset(state.getValue(BlockStateProperties.HORIZONTAL_FACING).getCounterClockWise(Direction.Axis.Y).getUnitVec3i());
 
 			return world.getBlockState(pos2).getBlock() == Blocks.SOUL_SAND;
 		}
@@ -64,14 +66,14 @@ public abstract class InjectChestBlockEntity extends LootableContainerBlockEntit
 
 	@SuppressWarnings("InvalidInjectorMethodSignature")
 	@Inject(
-		method = "clientTick",
+		method = "lidAnimateTick",
 		at = @At("TAIL"))
-	private static void randomlyOpen(World world, BlockPos pos, BlockState state, InjectChestBlockEntity blockEntity, CallbackInfo ci)
+	private static void randomlyOpen(Level world, BlockPos pos, BlockState state, InjectChestBlockEntity blockEntity, CallbackInfo ci)
 	{
 		if (!Main.CONFIG.soulSandBubbles()) { return; }
 
-		if (!state.get(Properties.WATERLOGGED) ||
-			state.get(Properties.CHEST_TYPE) == ChestType.LEFT ||
+		if (!state.getValue(BlockStateProperties.WATERLOGGED) ||
+			state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.LEFT ||
 			!getSoulSand(world, pos, state))
 		{
 			return;
@@ -79,21 +81,21 @@ public abstract class InjectChestBlockEntity extends LootableContainerBlockEntit
 
 		if (--blockEntity.ticksUntilNextSwitch <= 0)
 		{
-			ViewerCountManager manager = ((AccessorChestBlockEntity) blockEntity).getStateManager();
+			ContainerOpenersCounter manager = ((AccessorChestBlockEntity) blockEntity).getOpenersCounter();
 			if (blockEntity.isOpen)
 			{
 				blockEntity.isOpen = false;
-				blockEntity.ticksUntilNextSwitch = world.random.nextBetween(minClosedTime, maxClosedTime);
-				((AccessorChestBlockEntity) blockEntity).getLidAnimator().setOpen(false);
-				((InvokerViewerCountManager)manager).invokeOnContainerClose(world, pos, blockEntity.getCachedState());
+				blockEntity.ticksUntilNextSwitch = world.getRandom().nextIntBetweenInclusive(minClosedTime, maxClosedTime);
+				((AccessorChestBlockEntity) blockEntity).getChestLidController().shouldBeOpen(false);
+				((InvokerViewerCountManager)manager).invokeOnClose(world, pos, blockEntity.getBlockState());
 			}
 			else
 			{
 				blockEntity.isOpen = true;
-				blockEntity.ticksUntilNextSwitch = world.random.nextBetween(minOpenTime, maxOpenTime);
-				((AccessorChestBlockEntity) blockEntity).getLidAnimator().setOpen(true);
-				((InvokerViewerCountManager)manager).invokeOnContainerOpen(world, pos, blockEntity.getCachedState());
-				world.playSound(pos.getX(), pos.getY(), pos.getZ(), SoundEvents.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT, SoundCategory.AMBIENT, 1f, 1f, true);
+				blockEntity.ticksUntilNextSwitch = world.getRandom().nextIntBetweenInclusive(minOpenTime, maxOpenTime);
+				((AccessorChestBlockEntity) blockEntity).getChestLidController().shouldBeOpen(true);
+				((InvokerViewerCountManager)manager).invokeOnOpen(world, pos, blockEntity.getBlockState());
+				world.playLocalSound(pos.getX(), pos.getY(), pos.getZ(), SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, SoundSource.AMBIENT, 1f, 1f, true);
 			}
 		}
 
@@ -101,13 +103,13 @@ public abstract class InjectChestBlockEntity extends LootableContainerBlockEntit
 			blockEntity.ticksUntilNextSwitch > 10 &&
 			blockEntity.ticksUntilNextSwitch % 2 == 0)
 		{
-			if (state.get(Properties.CHEST_TYPE) == ChestType.SINGLE)
+			if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.SINGLE)
 			{
-				Main.spawnBubble(ParticleTypes.BUBBLE_COLUMN_UP, world, pos);
+				Main.spawnBubble(BubbleColumnUpParticleOptions.HALF_POP, world, pos);
 			}
 			else
 			{
-				Main.spawnDoubleBubbles(ParticleTypes.BUBBLE_COLUMN_UP, world, pos, state);
+				Main.spawnDoubleBubbles(BubbleColumnUpParticleOptions.HALF_POP, world, pos, state);
 			}
 		}
 	}

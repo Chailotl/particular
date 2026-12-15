@@ -1,19 +1,16 @@
 package com.chailotl.particular.mixin;
 
 import com.chailotl.particular.Main;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.enums.ChestType;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BubbleColumnUpParticleOptions;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.BlockHitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,23 +20,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class InjectChestBlock
 {
 	@Inject(
-		method = "onUse",
+		method = "useWithoutItem",
 		at = @At("HEAD"))
-	private void releaseBubbles(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit, CallbackInfoReturnable<ActionResult> cir)
+	private void releaseBubbles(BlockState state, Level world, BlockPos pos, Player player, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir)
 	{
 		if (!Main.CONFIG.chestBubbles()) { return; }
-		if (!state.get(Properties.WATERLOGGED))
+		if (!state.getValue(BlockStateProperties.WATERLOGGED))
 		{
 			return;
 		}
 
-		if (state.get(Properties.CHEST_TYPE) == ChestType.SINGLE)
+		if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.SINGLE)
 		{
-			Main.spawnChestBubbles(ParticleTypes.BUBBLE_COLUMN_UP, world, pos);
+			Main.spawnChestBubbles(BubbleColumnUpParticleOptions.HALF_POP, world, pos);
 		}
 		else
 		{
-			Main.spawnDoubleChestBubbles(ParticleTypes.BUBBLE_COLUMN_UP, world, pos, state);
+			Main.spawnDoubleChestBubbles(BubbleColumnUpParticleOptions.HALF_POP, world, pos, state);
 		}
 	}
 }

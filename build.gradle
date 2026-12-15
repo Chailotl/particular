@@ -1,7 +1,7 @@
 plugins {
-	id 'fabric-loom' version '1.9-SNAPSHOT'
+	id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
 	id 'maven-publish'
-	id "me.modmuss50.mod-publish-plugin" version "0.5.1"
+	id "me.modmuss50.mod-publish-plugin" version "2.2.1"
 }
 
 version = project.mod_version
@@ -17,9 +17,7 @@ repositories {
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
-	maven { url "https://maven.wispforest.io/releases/" }
-	maven { url "https://maven.axoga.to/releases" }
-	maven { url "https://api.modrinth.com/maven" }
+	maven { url = "https://api.modrinth.com/maven" }
 }
 
 loom {
@@ -29,16 +27,24 @@ loom {
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-	// Fabric API. This is technically optional, but you probably want it anyway.
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	// Optional: the config screen is offered through Mod Menu when YACL is installed.
+	compileOnly "maven.modrinth:modmenu:${project.modmenu_version}"
+	compileOnly "maven.modrinth:yacl:${project.yacl_version}"
+	localRuntime "maven.modrinth:modmenu:${project.modmenu_version}"
+	localRuntime "maven.modrinth:yacl:${project.yacl_version}"
+}
 
-	include "io.wispforest:owo-sentinel:${project.owo_version}"
-	annotationProcessor modImplementation("io.wispforest:owo-lib:${project.owo_version}")
-
-	//modCompileOnly "io.github.lucaargolo:fabric-seasons:${project.seasons_version}"
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "particular-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
 }
 
 processResources {
@@ -52,7 +58,8 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
 }
 
 java {
@@ -61,8 +68,8 @@ java {
 	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {
@@ -92,7 +99,7 @@ if (providers.gradleProperty("modrinth_token").getOrNull() != null) {
 	publishMods {
 		File changelogFile = new File("CHANGELOG.md")
 
-		file = remapJar.archiveFile
+		file = jar.archiveFile
 		changelog = changelogFile.exists() ? changelogFile.text : ""
 		type = STABLE
 		displayName = "${project.mod_name} ${project.mod_version}"
@@ -101,14 +108,10 @@ if (providers.gradleProperty("modrinth_token").getOrNull() != null) {
 		modrinth {
 			accessToken = providers.gradleProperty("modrinth_token").get()
 			projectId = "B1CcCd9h"
-			minecraftVersionRange {
-				start = "1.20"
-				end = "1.20.4"
-			}
+			minecraftVersions.add(project.minecraft_version)
 			requires("fabric-api")
-			requires("owo-lib")
-			requires("sushi-bar")
 			optional("modmenu")
+			optional("yacl")
 		}
-}
+	}
 }

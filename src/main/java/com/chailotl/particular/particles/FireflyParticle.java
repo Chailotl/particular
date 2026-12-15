@@ -1,63 +1,63 @@
 package com.chailotl.particular.particles;
 
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.particle.SingleQuadParticle;
+
 import com.chailotl.particular.mixin.AccessorChestBlockEntity;
 import com.chailotl.particular.mixin.AccessorParticle;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.particle.SimpleParticleType;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.noise.SimplexNoiseSampler;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import org.spongepowered.asm.mixin.Unique;
 
-public class FireflyParticle extends SpriteBillboardParticle
+public class FireflyParticle extends SingleQuadParticle
 {
 	private static final int minOffTime = 20 * 2;
 	private static final int maxOffTime = 20 * 4;
 	private static final int minOnTime = 10;
 	private static final int maxOnTime = 20;
 
-	private final SimplexNoiseSampler noise;
+	private final SimplexNoise noise;
 	private int ageOffset = 0;
 	private int ticksUntilNextSwitch = 40;
 	private boolean isOn = false;
 
-	protected FireflyParticle(ClientWorld world, double x, double y, double z, SpriteProvider provider)
+	protected FireflyParticle(ClientLevel world, double x, double y, double z, SpriteSet provider)
 	{
-		super(world, x, y, z);
-		setSprite(provider);
+		super(world, x, y, z, provider.first());
+		setSprite(provider.get(random));
 
-		gravityStrength = 0;
-		velocityX = 0;
-		velocityY = 0;
-		velocityZ = 0;
+		gravity = 0;
+		xd = 0;
+		yd = 0;
+		zd = 0;
 
 		alpha = 0;
-		red = 187f/255f;
-		green = 1f;
-		blue = 107f/255f;
+		rCol = 187f/255f;
+		gCol = 1f;
+		bCol = 107f/255f;
 
 		if (world.getRandom().nextInt(10) == 1)
 		{
-			red = 107f/255f;
-			green = 250/255f;
-			blue = 1f;
+			rCol = 107f/255f;
+			gCol = 250/255f;
+			bCol = 1f;
 
 			if (world.getRandom().nextInt(10) == 1)
 			{
-				red = 1f;
-				green = 124/255f;
-				blue = 107/255f;
+				rCol = 1f;
+				gCol = 124/255f;
+				bCol = 107/255f;
 			}
 		}
 
-		maxAge = 200;
-		scale = 1/4f;
+		lifetime = 200;
+		quadSize = 1/4f;
 
-		noise = new SimplexNoiseSampler(random);
+		noise = new SimplexNoise(random);
 	}
 
 	@Override
@@ -67,7 +67,7 @@ public class FireflyParticle extends SpriteBillboardParticle
 
 		if (onGround)
 		{
-			((AccessorParticle) this).setStopped(false);
+			((AccessorParticle) this).setStoppedByCollision(false);
 			ageOffset += 5;
 		}
 
@@ -76,56 +76,56 @@ public class FireflyParticle extends SpriteBillboardParticle
 			if (isOn)
 			{
 				isOn = false;
-				ticksUntilNextSwitch = random.nextBetween(minOffTime, maxOffTime);
+				ticksUntilNextSwitch = random.nextIntBetweenInclusive(minOffTime, maxOffTime);
 			}
 			else
 			{
 				isOn = true;
-				ticksUntilNextSwitch = random.nextBetween(minOnTime, maxOnTime);
+				ticksUntilNextSwitch = random.nextIntBetweenInclusive(minOnTime, maxOnTime);
 			}
 		}
 
-		alpha = isOn && (maxAge - age) > 3  ? Math.min(1, alpha + 0.33f) : Math.max(0, alpha - 0.33f);
+		alpha = isOn && (lifetime - age) > 3  ? Math.min(1, alpha + 0.33f) : Math.max(0, alpha - 0.33f);
 
 		// Broad movement
 		float speedFactor = 1 / 10f;
 		float noiseFactor = 1 / 300f;
-		velocityX = noise.sample(age * noiseFactor, age * noiseFactor) * speedFactor;
-		velocityY = noise.sample((age + ageOffset) * noiseFactor - 50f, (age + ageOffset) * noiseFactor + 100f) * speedFactor * 0.5f;
-		velocityZ = noise.sample(age * noiseFactor + 100f, age * noiseFactor - 50f) * speedFactor;
+		xd = noise.get(age * noiseFactor, age * noiseFactor) * speedFactor;
+		yd = noise.get((age + ageOffset) * noiseFactor - 50f, (age + ageOffset) * noiseFactor + 100f) * speedFactor * 0.5f;
+		zd = noise.get(age * noiseFactor + 100f, age * noiseFactor - 50f) * speedFactor;
 
 		// Granular movement
 		speedFactor = 1 / (10f + (float) Math.sin(Math.PI + age / 30f) * 2f);
 		noiseFactor = 1 / 30f;
-		velocityX += noise.sample(age * noiseFactor, age * noiseFactor) * speedFactor * 0.5f;
-		velocityY += noise.sample((age + ageOffset) * noiseFactor - 50f, (age + ageOffset) * noiseFactor + 100f) * speedFactor;
-		velocityZ += noise.sample(age * noiseFactor + 100f, age * noiseFactor - 50f) * speedFactor * 0.5f;
+		xd += noise.get(age * noiseFactor, age * noiseFactor) * speedFactor * 0.5f;
+		yd += noise.get((age + ageOffset) * noiseFactor - 50f, (age + ageOffset) * noiseFactor + 100f) * speedFactor;
+		zd += noise.get(age * noiseFactor + 100f, age * noiseFactor - 50f) * speedFactor * 0.5f;
 	}
 
 	@Override
-	protected int getBrightness(float tint)
+	protected int getLightCoords(float tint)
 	{
 		return 15728880;
 	}
 
 	@Override
-	public ParticleTextureSheet getType()
+	protected SingleQuadParticle.Layer getLayer()
 	{
-		return ParticleTextureSheet.PARTICLE_SHEET_TRANSLUCENT;
+		return SingleQuadParticle.Layer.TRANSLUCENT;
 	}
 
 	@Environment(EnvType.CLIENT)
-	public static class Factory implements ParticleFactory<SimpleParticleType>
+	public static class Factory implements ParticleProvider<SimpleParticleType>
 	{
-		private final SpriteProvider provider;
+		private final SpriteSet provider;
 
-		public Factory(SpriteProvider provider)
+		public Factory(SpriteSet provider)
 		{
 			this.provider = provider;
 		}
 
 		@Override
-		public Particle createParticle(SimpleParticleType parameters, ClientWorld world, double x, double y, double z, double velX, double velY, double velZ)
+		public Particle createParticle(SimpleParticleType parameters, ClientLevel world, double x, double y, double z, double velX, double velY, double velZ, RandomSource random)
 		{
 			return new FireflyParticle(world, x, y, z, provider);
 		}

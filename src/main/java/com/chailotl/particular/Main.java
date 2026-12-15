@@ -3,31 +3,32 @@ package com.chailotl.particular;
 import com.chailotl.particular.compat.RegionsUnexplored;
 import com.chailotl.particular.compat.Traverse;
 import com.chailotl.particular.compat.WilderWild;
-import com.chailotl.particular.mixin.AccessorBiome;
 import net.fabricmc.api.ClientModInitializer;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.enums.ChestType;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.color.world.BiomeColors;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.registry.Registries;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.World;
-import net.minecraft.world.biome.Biome;
-import net.minecraft.world.biome.FoliageColors;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.FoliageColor;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +47,7 @@ public class Main implements ClientModInitializer
 	public static Identifier currentDimension;
 	public static ConcurrentHashMap<BlockPos, Integer> cascades = new ConcurrentHashMap<>();
 	private static float fireflyFrequency = 1f;
+	private static long fireflyRollDay = Long.MIN_VALUE;
 
 	private static Map<Block, LeafData> leavesData = new HashMap<>();
 
@@ -56,8 +58,8 @@ public class Main implements ClientModInitializer
 
 		// Populate leaves data
 		leavesData.put(Blocks.OAK_LEAVES, new LeafData(Particles.OAK_LEAF));
-		leavesData.put(Blocks.BIRCH_LEAVES, new LeafData(Particles.BIRCH_LEAF, new Color(FoliageColors.BIRCH)));
-		leavesData.put(Blocks.SPRUCE_LEAVES, new LeafData(Particles.SPRUCE_LEAF, new Color(FoliageColors.SPRUCE)));
+		leavesData.put(Blocks.BIRCH_LEAVES, new LeafData(Particles.BIRCH_LEAF, new Color(FoliageColor.FOLIAGE_BIRCH)));
+		leavesData.put(Blocks.SPRUCE_LEAVES, new LeafData(Particles.SPRUCE_LEAF, new Color(FoliageColor.FOLIAGE_EVERGREEN)));
 		leavesData.put(Blocks.JUNGLE_LEAVES, new LeafData(Particles.JUNGLE_LEAF));
 		leavesData.put(Blocks.ACACIA_LEAVES, new LeafData(Particles.ACACIA_LEAF));
 		leavesData.put(Blocks.DARK_OAK_LEAVES, new LeafData(Particles.DARK_OAK_LEAF));
@@ -66,6 +68,10 @@ public class Main implements ClientModInitializer
 		leavesData.put(Blocks.MANGROVE_LEAVES, new LeafData(Particles.MANGROVE_LEAF));
 		leavesData.put(Blocks.CHERRY_LEAVES, new LeafData(null));
 		leavesData.put(Blocks.PALE_OAK_LEAVES, new LeafData(null));
+		// Poplars already drop vanilla's colored leaves; without an entry they would fall back to oak.
+		leavesData.put(Blocks.RED_POPLAR_LEAVES, new LeafData(null));
+		leavesData.put(Blocks.ORANGE_POPLAR_LEAVES, new LeafData(null));
+		leavesData.put(Blocks.YELLOW_POPLAR_LEAVES, new LeafData(null));
 
 		// Register
 		Particles.register();
@@ -91,14 +97,14 @@ public class Main implements ClientModInitializer
 			if (!Main.CONFIG.cascades()) { return; }
 
 			// Changing dimensions doesn't count as unloading chunks so I need to do this test
-			Identifier newDimension = world.getDimension().effects();
-			if (newDimension != currentDimension)
+			Identifier newDimension = world.dimension().identifier();
+			if (!newDimension.equals(currentDimension))
 			{
 				currentDimension = newDimension;
 				cascades.clear();
 			}
 
-			chunk.forEachBlockMatchingPredicate(state -> state.getFluidState().isOf(Fluids.WATER), (pos, state) -> {
+			chunk.findBlocks(state -> state.getFluidState().isSourceOfType(Fluids.WATER), (pos, state) -> {
 				updateCascade(world, pos, state.getFluidState());
 			});
 		});
@@ -116,14 +122,19 @@ public class Main implements ClientModInitializer
 
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			cascades.clear();
+			fireflyRollDay = Long.MIN_VALUE;
+			fireflyFrequency = 1f;
 		});
 
-		ClientTickEvents.START_WORLD_TICK.register(world -> {
-			Random random = world.random;
+		ClientTickEvents.START_LEVEL_TICK.register(world -> {
+			RandomSource random = world.getRandom();
 
-			// Set firefly frequency
-			if (world.getTimeOfDay() == CONFIG.fireflySettings.startTime())
+			// Roll the firefly frequency once per night. Tracking the day, rather than waiting for the exact
+			// start tick, still rolls after a skipped tick, a time command or joining mid-night.
+			long day = Math.floorDiv(world.getDefaultClockTime(), 24000L);
+			if (timeOfDay(world) >= CONFIG.fireflySettings.startTime() && day != fireflyRollDay)
 			{
+				fireflyRollDay = day;
 				fireflyFrequency = CONFIG.fireflySettings.dailyRandom().get(random.nextInt(CONFIG.fireflySettings.dailyRandom().size()));
 
 				//LOGGER.info(fireflyFrequency + "");
@@ -133,7 +144,7 @@ public class Main implements ClientModInitializer
 			if (!Main.CONFIG.cascades()) { return; }
 
 			cascades.forEach((pos, strength) -> {
-				float height = world.getFluidState(pos.up()).getHeight();
+				float height = world.getFluidState(pos.above()).getOwnHeight();
 				double x = pos.getX();
 				double y = (double) pos.getY() + random.nextDouble() * height + 1;
 				double z =  pos.getZ();
@@ -141,15 +152,15 @@ public class Main implements ClientModInitializer
 				if (random.nextBoolean())
 				{
 					x += random.nextDouble();
-					z += random.nextBetween(0, 1);
+					z += random.nextIntBetweenInclusive(0, 1);
 				}
 				else
 				{
-					x += random.nextBetween(0, 1);
+					x += random.nextIntBetweenInclusive(0, 1);
 					z += random.nextDouble();
 				}
 
-				Particle cascade = MinecraftClient.getInstance().particleManager.addParticle(Particles.CASCADE, x, y, z, 0, 0, 0);
+				Particle cascade = Minecraft.getInstance().particleEngine.createParticle(Particles.CASCADE, x, y, z, 0, 0, 0);
 				if (cascade != null)
 				{
 					float size = strength / 4f * height;
@@ -166,7 +177,7 @@ public class Main implements ClientModInitializer
 
 	public static void registerLeafData(Identifier id, LeafData leafData)
 	{
-		Registries.BLOCK.getOptionalValue(id).ifPresent(block -> leavesData.put(block, leafData));
+		BuiltInRegistries.BLOCK.getOptional(id).ifPresent(block -> leavesData.put(block, leafData));
 	}
 
 	public static LeafData getLeafData(Block block)
@@ -176,55 +187,78 @@ public class Main implements ClientModInitializer
 
 	public static class LeafData
 	{
-		private final ParticleEffect particle;
-		private final BiFunction<World, BlockPos, Color> colorBiFunc;
+		private final ParticleOptions particle;
+		private final BiFunction<Level, BlockPos, Color> colorBiFunc;
 
-		public LeafData(ParticleEffect particle, BiFunction<World, BlockPos, Color> colorBiFunc)
+		public LeafData(ParticleOptions particle, BiFunction<Level, BlockPos, Color> colorBiFunc)
 		{
 			this.particle = particle;
 			this.colorBiFunc = colorBiFunc;
 		}
 
-		public LeafData(ParticleEffect particle, Color color)
+		public LeafData(ParticleOptions particle, Color color)
 		{
 			this(particle, (world, pos) -> color);
 		}
 
-		public LeafData(ParticleEffect particle)
+		public LeafData(ParticleOptions particle)
 		{
-			this(particle, (world, pos) -> new Color(BiomeColors.getFoliageColor(world, pos)));
+			this(particle, LeafData::blockTint);
 		}
 
-		public ParticleEffect getParticle()
+		// Use the same tint the leaf block renders with, so modded and vanilla tint sources both match.
+		private static Color blockTint(Level world, BlockPos pos)
+		{
+			if (world instanceof ClientLevel client)
+			{
+				int tint = client.getClientLeafTintColor(pos);
+				if (tint != -1) { return new Color(tint & 0xFFFFFF); }
+			}
+			return new Color(world instanceof BlockAndTintGetter tint ? BiomeColors.getAverageFoliageColor(tint, pos) : FoliageColor.FOLIAGE_DEFAULT);
+		}
+
+		public ParticleOptions getParticle()
 		{
 			return particle;
 		}
 
-		public Color getColor(World world, BlockPos pos)
+		public Color getColor(Level world, BlockPos pos)
 		{
 			return colorBiFunc.apply(world, pos);
 		}
 	}
 
-	public static void updateCascade(World world, BlockPos pos, FluidState state)
+	// The clock now counts every tick since the world started, so take the time within the current day.
+	public static long timeOfDay(Level world)
 	{
-		if (state.isOf(Fluids.WATER) &&
-			world.getFluidState(pos.up()).isOf(Fluids.FLOWING_WATER) &&
-			world.getFluidState(pos.down()).isOf(Fluids.WATER))
+		return world.getDefaultClockTime() % 24000L;
+	}
+
+	// 26.4 merged flowing water into Fluids.WATER, so a non-source state is the old FLOWING_WATER.
+	private static boolean isFlowingWater(FluidState state)
+	{
+		return state.is(Fluids.WATER) && !state.isSource();
+	}
+
+	public static void updateCascade(Level world, BlockPos pos, FluidState state)
+	{
+		if (state.isSourceOfType(Fluids.WATER) &&
+			isFlowingWater(world.getFluidState(pos.above())) &&
+			world.getFluidState(pos.below()).isSourceOfType(Fluids.WATER))
 		{
 			int strength = 0;
-			if (world.getFluidState(pos.north()).isOf(Fluids.WATER)) { ++strength; }
-			if (world.getFluidState(pos.east()).isOf(Fluids.WATER)) { ++strength; }
-			if (world.getFluidState(pos.south()).isOf(Fluids.WATER)) { ++strength; }
-			if (world.getFluidState(pos.west()).isOf(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.north()).isSourceOfType(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.east()).isSourceOfType(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.south()).isSourceOfType(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.west()).isSourceOfType(Fluids.WATER)) { ++strength; }
 
 			if (strength > 0)
 			{
 				// Check if encased
-				if (!world.getBlockState(pos.up().north()).isAir() &&
-					!world.getBlockState(pos.up().east()).isAir() &&
-					!world.getBlockState(pos.up().south()).isAir() &&
-					!world.getBlockState(pos.up().west()).isAir())
+				if (!world.getBlockState(pos.above().north()).isAir() &&
+					!world.getBlockState(pos.above().east()).isAir() &&
+					!world.getBlockState(pos.above().south()).isAir() &&
+					!world.getBlockState(pos.above().west()).isAir())
 				{
 					return;
 				}
@@ -252,16 +286,16 @@ public class Main implements ClientModInitializer
 		}
 	}
 
-	public static void spawnBubble(ParticleEffect particle, World world, BlockPos pos)
+	public static void spawnBubble(ParticleOptions particle, Level world, BlockPos pos)
 	{
-		double x = pos.getX() + 0.25d + world.random.nextDouble() * 0.5d;
-		double y = pos.getY() + 0.25d + world.random.nextDouble() * 0.5d;
-		double z = pos.getZ() + 0.25d + world.random.nextDouble() * 0.5d;
+		double x = pos.getX() + 0.25d + world.getRandom().nextDouble() * 0.5d;
+		double y = pos.getY() + 0.25d + world.getRandom().nextDouble() * 0.5d;
+		double z = pos.getZ() + 0.25d + world.getRandom().nextDouble() * 0.5d;
 
 		world.addParticle(particle, x, y, z, 0, 0, 0);
 	}
 
-	public static void spawnFirefly(World world, BlockPos pos, Random random)
+	public static void spawnFirefly(Level world, BlockPos pos, RandomSource random)
 	{
 		if (random.nextDouble() > fireflyFrequency)
 		{
@@ -269,12 +303,12 @@ public class Main implements ClientModInitializer
 		}
 
 		Biome biome = world.getBiome(pos).value();
-		float downfall = ((AccessorBiome)(Object) biome).getWeather().downfall();
+		float downfall = biome.climateSettings.downfall();
 		if ((!world.isRaining() || CONFIG.fireflySettings.canSpawnInRain()) &&
 			random.nextInt(30 - (int)(10 * downfall)) == 0)
 		{
-			long time = world.getTimeOfDay();
-			float temp = biome.getTemperature();
+			long time = timeOfDay(world);
+			float temp = biome.getBaseTemperature();
 			if (time >= CONFIG.fireflySettings.startTime() &&
 				time <= CONFIG.fireflySettings.endTime() &&
 				temp >= CONFIG.fireflySettings.minTemp() &&
@@ -285,16 +319,16 @@ public class Main implements ClientModInitializer
 		}
 	}
 
-	public static void spawnDoubleBubbles(ParticleEffect particle, World world, BlockPos pos, BlockState state)
+	public static void spawnDoubleBubbles(ParticleOptions particle, Level world, BlockPos pos, BlockState state)
 	{
-		ChestType chestType = state.get(Properties.CHEST_TYPE);
+		ChestType chestType = state.getValue(BlockStateProperties.CHEST_TYPE);
 
 		int xLen = 0;
 		int zLen = 0;
 		int xOffset = 0;
 		int zOffset = 0;
 
-		switch (state.get(Properties.HORIZONTAL_FACING))
+		switch (state.getValue(BlockStateProperties.HORIZONTAL_FACING))
 		{
 			case NORTH ->
 			{
@@ -336,15 +370,15 @@ public class Main implements ClientModInitializer
 
 		for (int i = 0; i < 2; ++i)
 		{
-			double x = pos.getX() + 0.25d + world.random.nextDouble() * (0.5d + xLen) + xOffset;
-			double y = pos.getY() + 0.25d + world.random.nextDouble() * 0.5d;
-			double z = pos.getZ() + 0.25d + world.random.nextDouble() * (0.5d + zLen) + zOffset;
+			double x = pos.getX() + 0.25d + world.getRandom().nextDouble() * (0.5d + xLen) + xOffset;
+			double y = pos.getY() + 0.25d + world.getRandom().nextDouble() * 0.5d;
+			double z = pos.getZ() + 0.25d + world.getRandom().nextDouble() * (0.5d + zLen) + zOffset;
 
 			world.addParticle(particle, x, y, z, 0, 0, 0);
 		}
 	}
 
-	public static void spawnChestBubbles(ParticleEffect particle, World world, BlockPos pos)
+	public static void spawnChestBubbles(ParticleOptions particle, Level world, BlockPos pos)
 	{
 		for (int i = 0; i < 10; ++i)
 		{
@@ -352,16 +386,16 @@ public class Main implements ClientModInitializer
 		}
 	}
 
-	public static void spawnDoubleChestBubbles(ParticleEffect particle, World world, BlockPos pos, BlockState state)
+	public static void spawnDoubleChestBubbles(ParticleOptions particle, Level world, BlockPos pos, BlockState state)
 	{
-		ChestType chestType = state.get(Properties.CHEST_TYPE);
+		ChestType chestType = state.getValue(BlockStateProperties.CHEST_TYPE);
 
 		int xLen = 0;
 		int zLen = 0;
 		int xOffset = 0;
 		int zOffset = 0;
 
-		switch (state.get(Properties.HORIZONTAL_FACING))
+		switch (state.getValue(BlockStateProperties.HORIZONTAL_FACING))
 		{
 			case NORTH ->
 			{
@@ -403,9 +437,9 @@ public class Main implements ClientModInitializer
 
 		for (int i = 0; i < 20; ++i)
 		{
-			double x = pos.getX() + 0.25d + world.random.nextDouble() * (0.5d + xLen) + xOffset;
-			double y = pos.getY() + 0.25d + world.random.nextDouble() * 0.5d;
-			double z = pos.getZ() + 0.25d + world.random.nextDouble() * (0.5d + zLen) + zOffset;
+			double x = pos.getX() + 0.25d + world.getRandom().nextDouble() * (0.5d + xLen) + xOffset;
+			double y = pos.getY() + 0.25d + world.getRandom().nextDouble() * 0.5d;
+			double z = pos.getZ() + 0.25d + world.getRandom().nextDouble() * (0.5d + zLen) + zOffset;
 
 			world.addParticle(particle, x, y, z, 0, 0, 0);
 		}
