@@ -117,6 +117,9 @@ public class ParticularClientTest implements FabricClientGameTest
 			checkNotBlank(context.takeScreenshot("particular-pool-splash"));
 			check(sum(pool, "WaterSplashParticle", "WaterSplashFoamParticle", "WaterSplashRingParticle") > 0, "falling entities make a water splash");
 			check(sum(pool, "WaterfallSprayParticle", "CascadeParticle") > 0, "the waterfall makes spray or cascades");
+			final int surface = y;
+			check(Main.cascades.keySet().stream().anyMatch(pos -> pos.getX() == px && pos.getY() == surface), "a cascade forms where the waterfall meets the pool");
+			check(Main.cascades.keySet().stream().noneMatch(pos -> pos.getX() == px && pos.getY() > surface), "no cascade forms along the falling water above the pool");
 
 			server.runCommand("weather rain");
 			waitAndRender(context, sp, 100);

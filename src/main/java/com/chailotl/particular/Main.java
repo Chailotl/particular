@@ -104,7 +104,7 @@ public class Main implements ClientModInitializer
 				cascades.clear();
 			}
 
-			chunk.findBlocks(state -> state.getFluidState().is(Fluids.WATER), (pos, state) -> {
+			chunk.findBlocks(state -> state.getFluidState().isSourceOfType(Fluids.WATER), (pos, state) -> {
 				updateCascade(world, pos, state.getFluidState());
 			});
 		});
@@ -242,15 +242,15 @@ public class Main implements ClientModInitializer
 
 	public static void updateCascade(Level world, BlockPos pos, FluidState state)
 	{
-		if (state.is(Fluids.WATER) &&
+		if (state.isSourceOfType(Fluids.WATER) &&
 			isFlowingWater(world.getFluidState(pos.above())) &&
-			world.getFluidState(pos.below()).is(Fluids.WATER))
+			world.getFluidState(pos.below()).isSourceOfType(Fluids.WATER))
 		{
 			int strength = 0;
-			if (world.getFluidState(pos.north()).is(Fluids.WATER)) { ++strength; }
-			if (world.getFluidState(pos.east()).is(Fluids.WATER)) { ++strength; }
-			if (world.getFluidState(pos.south()).is(Fluids.WATER)) { ++strength; }
-			if (world.getFluidState(pos.west()).is(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.north()).isSourceOfType(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.east()).isSourceOfType(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.south()).isSourceOfType(Fluids.WATER)) { ++strength; }
+			if (world.getFluidState(pos.west()).isSourceOfType(Fluids.WATER)) { ++strength; }
 
 			if (strength > 0)
 			{
