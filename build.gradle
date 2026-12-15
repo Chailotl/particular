@@ -1,6 +1,7 @@
 plugins {
 	id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
 	id 'maven-publish'
+	id "me.modmuss50.mod-publish-plugin" version "2.2.1"
 }
 
 version = project.mod_version
@@ -11,6 +12,11 @@ base {
 }
 
 repositories {
+	// Add repositories to retrieve artifacts from in here.
+	// You should only use this when depending on other mods because
+	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
+	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
+	// for more information about repositories.
 	maven { url = "https://api.modrinth.com/maven" }
 }
 
@@ -19,6 +25,7 @@ loom {
 }
 
 dependencies {
+	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
@@ -53,10 +60,12 @@ processResources {
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 	it.options.encoding = "UTF-8"
-	it.options.compilerArgs += ["-Xmaxerrs", "5000"]
 }
 
 java {
+	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
+	// if it is present.
+	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
 	sourceCompatibility = JavaVersion.VERSION_25
@@ -69,11 +78,40 @@ jar {
 	}
 }
 
+// configure the maven publication
 publishing {
 	publications {
 		create("mavenJava", MavenPublication) {
 			artifactId = project.archives_base_name
 			from components.java
+		}
+	}
+
+	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
+	repositories {
+		// Add repositories to publish to here.
+		// Notice: This block does NOT have the same function as the block in the top level.
+		// The repositories here will be used for publishing your artifact, not for
+		// retrieving dependencies.
+	}
+}
+if (providers.gradleProperty("modrinth_token").getOrNull() != null) {
+	publishMods {
+		File changelogFile = new File("CHANGELOG.md")
+
+		file = jar.archiveFile
+		changelog = changelogFile.exists() ? changelogFile.text : ""
+		type = STABLE
+		displayName = "${project.mod_name} ${project.mod_version}"
+		modLoaders.add("fabric")
+
+		modrinth {
+			accessToken = providers.gradleProperty("modrinth_token").get()
+			projectId = "B1CcCd9h"
+			minecraftVersions.add(project.minecraft_version)
+			requires("fabric-api")
+			optional("modmenu")
+			optional("yacl")
 		}
 	}
 }
